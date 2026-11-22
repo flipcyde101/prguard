@@ -7,6 +7,18 @@ Zero-dependency Node.js CLI for pre-PR hygiene checks and local CI verification.
 - Node.js >= 24
 - `git` on `PATH`
 
+## Install
+
+```sh
+npm install -g @drod915/prguard
+```
+
+Run without a global install:
+
+```sh
+npx --yes @drod915/prguard --help
+```
+
 ## Usage
 
 ### `prguard check [repoDir] [options]`

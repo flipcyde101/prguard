@@ -1,10 +1,13 @@
 {
-  "name": "prguard",
+  "name": "@drod915/prguard",
   "version": "0.1.0",
   "description": "Pre-PR hygiene checker and local CI command runner",
   "type": "module",
   "bin": {
     "prguard": "./bin/prguard.js"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "exports": {
     ".": "./src/index.js"
