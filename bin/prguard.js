@@ -15,7 +15,7 @@ const HELP_TEXT = `prguard v${pkg.version} - Pre-PR hygiene checker and local CI
 
 Usage:
   prguard check [repoDir] [options]    Inspect diff for PR hygiene issues
-  prguard run-ci [repoDir] [options]   Discover and run local CI commands
+  prguard run-ci [repoDir] [options]   Preview local CI commands
   prguard --help, -h                   Show this help message
   prguard --version, -v                Show version
 
@@ -25,7 +25,8 @@ Options for check:
   --json               Output structured JSON
 
 Options for run-ci:
-  --dry-run            Print discovered commands without executing them
+  --dry-run            Print discovered commands (default)
+  --execute            Run manifest checks in a trusted checkout
   --json               Output structured JSON
 
 Exit codes:
@@ -46,6 +47,7 @@ async function main() {
         base: { type: 'string' },
         'allow-lockfile': { type: 'boolean', default: false },
         'dry-run': { type: 'boolean', default: false },
+        execute: { type: 'boolean', default: false },
         json: { type: 'boolean', default: false },
       },
     });
@@ -91,8 +93,11 @@ async function main() {
     }
 
     if (command === 'run-ci') {
+      if (values['dry-run'] && values.execute) {
+        throw new PrguardError('Use either --dry-run or --execute.', 1);
+      }
       const result = await runCi(repoDir, {
-        dryRun: values['dry-run'],
+        dryRun: !values.execute,
       });
       if (values.json) {
         process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);

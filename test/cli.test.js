@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
@@ -75,6 +76,40 @@ test('CLI run-ci --dry-run --json outputs discovered commands', () => {
   assert.equal(data.ok, true);
   assert.equal(data.dryRun, true);
   assert.ok(data.commands.some((c) => c.command === 'npm test'));
+});
+
+test('CLI run-ci previews by default and rejects conflicting flags', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'prguard-preview-'));
+  try {
+    writeRepoFile(dir, 'package.json', JSON.stringify({
+      name: 'preview-test',
+      scripts: { test: 'node -e "process.exit(3)"' },
+    }));
+    const result = runCli(['run-ci', dir, '--json']);
+    assert.equal(result.code, 0);
+    assert.deepEqual(JSON.parse(result.stdout).results, []);
+
+    const conflicting = runCli(['run-ci', dir, '--dry-run', '--execute', '--json']);
+    assert.equal(conflicting.code, 1);
+    assert.match(JSON.parse(conflicting.stdout).error, /either --dry-run or --execute/);
+
+    const explicitRun = runCli(['run-ci', dir, '--execute', '--json']);
+    assert.equal(explicitRun.code, 1);
+    assert.equal(JSON.parse(explicitRun.stdout).results[0].exitCode, 3);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('CLI run-ci reports when no manifest check can execute', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'prguard-no-checks-'));
+  try {
+    const result = runCli(['run-ci', dir, '--execute']);
+    assert.equal(result.code, 1);
+    assert.match(result.stdout, /No executable manifest checks found/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('Repository contains zero em dashes (U+2014)', () => {

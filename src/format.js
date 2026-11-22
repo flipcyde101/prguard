@@ -61,6 +61,10 @@ export function formatCheckResult(result) {
 export function formatRunCiResult(result) {
   const lines = [];
 
+  if (result.status === 'not_run') {
+    return `prguard run-ci: No executable manifest checks found in ${result.repoDir}`;
+  }
+
   if (result.commands.length === 0) {
     lines.push(`prguard run-ci: No CI commands discovered in ${result.repoDir}`);
     return lines.join('\n');
@@ -74,7 +78,10 @@ export function formatRunCiResult(result) {
     return lines.join('\n');
   }
 
-  lines.push(`prguard run-ci (${result.results.length}/${result.commands.length} executed):`);
+  const manifestCount = result.commands.filter(({ source }) => !source.startsWith('.github/workflows/')).length;
+  const workflowCount = result.commands.length - manifestCount;
+  lines.push(`prguard run-ci (${result.results.length}/${manifestCount} local manifest checks executed):`);
+  if (workflowCount > 0) lines.push(`  ${workflowCount} workflow command(s) shown only in previews.`);
   for (const r of result.results) {
     const status = r.passed ? 'PASS' : `FAIL (exit ${r.exitCode})`;
     lines.push(`  - [${status}] ${r.command} (${r.durationMs}ms, from ${r.source})`);
@@ -93,6 +100,6 @@ export function formatRunCiResult(result) {
   }
 
   lines.push('');
-  lines.push(result.ok ? 'PASS: All CI checks passed.' : 'FAIL: CI check failed.');
+  lines.push(result.ok ? 'PASS: Local manifest checks passed.' : 'FAIL: Local manifest check failed.');
   return lines.join('\n');
 }

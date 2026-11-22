@@ -127,7 +127,10 @@ export async function getMergeBase(repoDir, baseRef) {
 export async function getDiffBuffer(repoDir, mergeBase) {
   const res = await execGit(
     repoDir,
-    ['-c', 'core.quotepath=false', 'diff', '--no-color', '-U0', mergeBase],
+    [
+      '-c', 'core.quotepath=false', 'diff', '--no-ext-diff', '--no-textconv',
+      '--src-prefix=a/', '--dst-prefix=b/', '--no-color', '-U0', mergeBase,
+    ],
     { encoding: 'buffer' },
   );
   return /** @type {Buffer} */ (res.stdout);
@@ -144,6 +147,8 @@ export async function getNameStatus(repoDir, mergeBase) {
     '-c',
     'core.quotepath=false',
     'diff',
+    '--no-ext-diff',
+    '--no-textconv',
     '--name-status',
     mergeBase,
   ]);
@@ -173,6 +178,8 @@ export async function getNumstat(repoDir, mergeBase) {
     '-c',
     'core.quotepath=false',
     'diff',
+    '--no-ext-diff',
+    '--no-textconv',
     '--numstat',
     mergeBase,
   ]);

@@ -31,6 +31,20 @@ test('parseDiffAddedLines detects CRLF and tracks line numbers', () => {
   });
 });
 
+test('parseDiffAddedLines retains additions that look like file headers', () => {
+  const diff = Buffer.from(
+    'diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n' +
+      '@@ -0,0 +1,2 @@\n+++ Example\n+Next line\n',
+  );
+  assert.deepEqual(parseDiffAddedLines(diff), [{
+    file: 'README.md',
+    addedLines: [
+      { line: 1, text: '++ Example', hasCrlf: false },
+      { line: 2, text: 'Next line', hasCrlf: false },
+    ],
+  }]);
+});
+
 test('runCheck passes on a clean PR branch with accurate scope summary', async () => {
   const repo = createTempGitRepo('main');
   try {
@@ -108,6 +122,7 @@ test('runCheck detects machine-local path leaks in committed and unstaged change
     gitSync(repo.dir, ['checkout', '-b', 'feat/leak']);
     const codexLeak = ['D:', 'Codex', 'Projects', 'secret'].join('\\');
     const winUserLeak = ['C:', 'Users', 'alice', 'file.txt'].join('\\');
+    const forwardSlashWindowsPath = ['D:', 'Codex', 'Projects', 'app'].join('/');
     const macUserLeak = ['/Users', 'alice', 'work'].join('/');
     const linuxHomeLeak = ['/home', 'bob', 'repo'].join('/');
 
@@ -116,7 +131,8 @@ test('runCheck detects machine-local path leaks in committed and unstaged change
       'config.js',
       `const a = "${codexLeak.replace(/\\/g, '\\\\')}";\n` +
         `const b = "${winUserLeak.replace(/\\/g, '\\\\')}";\n` +
-        `const c = "${macUserLeak}";\n`,
+        `const c = "${macUserLeak}";\n` +
+        `const d = "${forwardSlashWindowsPath}";\n`,
     );
     gitSync(repo.dir, ['add', '.']);
     gitSync(repo.dir, ['commit', '-m', 'Commit leaks']);
@@ -127,7 +143,7 @@ test('runCheck detects machine-local path leaks in committed and unstaged change
     const result = await runCheck(repo.dir);
     assert.equal(result.ok, false);
     assert.equal(result.exitCode, 2);
-    assert.equal(result.failures.pathLeaks.length, 4);
+    assert.equal(result.failures.pathLeaks.length, 5);
   } finally {
     repo.cleanup();
   }

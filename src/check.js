@@ -19,8 +19,8 @@ const LOCKFILE_MANIFESTS = {
 };
 
 const PATH_LEAK_PATTERNS = [
-  { label: 'D:\\Codex', regex: /D:\\{1,2}Codex/i },
-  { label: 'C:\\Users\\', regex: /C:\\{1,2}Users\\{1,2}/i },
+  { label: 'D:\\Codex', regex: /D:(?:\\{1,2}|\/)Codex\b/i },
+  { label: 'C:\\Users\\', regex: /C:(?:\\{1,2}|\/)Users(?:\\{1,2}|\/)/i },
   { label: '/Users/', regex: /\/Users\// },
   { label: '/home/', regex: /\/home\// },
 ];
@@ -58,7 +58,7 @@ export function parseDiffAddedLines(diffBuffer) {
       continue;
     }
 
-    if (lineStr.startsWith('+++ ')) {
+    if (!inHunk && lineStr.startsWith('+++ ')) {
       const target = lineStr.slice(4).trim();
       if (target === '/dev/null') {
         currentFile = null;
@@ -71,7 +71,7 @@ export function parseDiffAddedLines(diffBuffer) {
       continue;
     }
 
-    if (lineStr.startsWith('--- ')) {
+    if (!inHunk && lineStr.startsWith('--- ')) {
       continue;
     }
 

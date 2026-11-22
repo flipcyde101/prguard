@@ -23,7 +23,7 @@ npx --yes @drod915/prguard --help
 
 ### `prguard check [repoDir] [options]`
 
-Inspects `base...HEAD` plus staged and unstaged changes for common PR hygiene issues:
+Inspects the tracked working tree against its merge base for common PR hygiene issues. Run it from a clean checkout to check exactly what a push will send. Stage new files before checking an in-progress checkout.
 
 1. **CRLF drift**: Introduced `\r\n` in added/modified lines where the base file or repo uses LF.
 2. **Machine-local path leaks**: Hardcoded `D:\Codex`, `C:\Users\`, `/Users/`, or `/home/` in added lines.
@@ -43,10 +43,11 @@ Exit codes:
 
 ### `prguard run-ci [repoDir] [options]`
 
-Discovers and runs local verification commands from `package.json` (`typecheck`, `lint`, `test`, `build`), `pyproject.toml`, `Cargo.toml`, `go.mod`, and `.github/workflows/*.yml`.
+Previews local verification commands from `package.json` (`typecheck`, `lint`, `test`, `build`), `pyproject.toml`, `Cargo.toml`, `go.mod`, and `.github/workflows/*.yml`. Workflow commands are informational because local execution cannot reproduce CI conditions and runner settings.
 
 Options:
-- `--dry-run`: Print discovered commands without executing them.
+- `--dry-run`: Print discovered commands (default).
+- `--execute`: Run manifest checks from a trusted checkout after reviewing the plan. Scripts can execute code with your current account's access. Exit code 1 with status `not_run` means no manifest checks were found.
 - `--json`: Output structured JSON.
 
 ### General

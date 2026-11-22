@@ -89,13 +89,13 @@ test('runCi executes discovered commands and reports pass/fail', async () => {
       }),
     );
 
-    const dry = await runCi(dir, { dryRun: true });
+    const dry = await runCi(dir);
     assert.equal(dry.ok, true);
     assert.equal(dry.dryRun, true);
     assert.equal(dry.commands.length, 1);
     assert.equal(dry.results.length, 0);
 
-    const pass = await runCi(dir);
+    const pass = await runCi(dir, { dryRun: false });
     assert.equal(pass.ok, true);
     assert.equal(pass.exitCode, 0);
     assert.equal(pass.results.length, 1);
@@ -112,10 +112,32 @@ test('runCi executes discovered commands and reports pass/fail', async () => {
       }),
     );
 
-    const fail = await runCi(dir);
+    const fail = await runCi(dir, { dryRun: false });
     assert.equal(fail.ok, false);
     assert.equal(fail.exitCode, 1);
     assert.equal(fail.results[0].passed, false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('workflow commands are visible in a preview and ineligible for local execution', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'prguard-workflow-'));
+  try {
+    writeRepoFile(
+      dir,
+      '.github/workflows/ci.yml',
+      'jobs:\n  verify:\n    steps:\n      - if: false\n        run: node -e "process.exit(0)"\n',
+    );
+    const preview = await runCi(dir);
+    assert.equal(preview.commands.length, 1);
+    assert.equal(preview.results.length, 0);
+
+    const execution = await runCi(dir, { dryRun: false });
+    assert.equal(execution.status, 'not_run');
+    assert.equal(execution.ok, false);
+    assert.equal(execution.exitCode, 1);
+    assert.equal(execution.results.length, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

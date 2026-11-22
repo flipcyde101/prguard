@@ -1,9 +1,11 @@
-import { spawn } from 'node:child_process';
+import { exec } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { PrguardError } from './errors.js';
 
 const PACKAGE_SCRIPTS = ['typecheck', 'lint', 'test', 'build'];
+const MAX_OUTPUT_BYTES = 1024 * 1024;
+const CHECK_TIMEOUT_MS = 5 * 60 * 1000;
 
 /**
  * Detect the Node package manager from lockfiles in repoDir.
@@ -185,25 +187,19 @@ export function discoverCiCommands(repoDir) {
  */
 function executeShellCommand(repoDir, command) {
   return new Promise((resolvePromise) => {
-    const child = spawn(command, {
+    exec(command, {
       cwd: repoDir,
-      shell: true,
       windowsHide: true,
-    });
-
-    let stdout = '';
-    let stderr = '';
-    child.stdout?.on('data', (chunk) => {
-      stdout += chunk.toString('utf8');
-    });
-    child.stderr?.on('data', (chunk) => {
-      stderr += chunk.toString('utf8');
-    });
-    child.on('error', (err) => {
-      resolvePromise({ code: 1, stdout, stderr: `${stderr}\n${err.message}`.trim() });
-    });
-    child.on('close', (code) => {
-      resolvePromise({ code: code ?? 1, stdout, stderr });
+      timeout: CHECK_TIMEOUT_MS,
+      maxBuffer: MAX_OUTPUT_BYTES,
+    }, (error, stdout, stderr) => {
+      const code = error ? (Number.isInteger(error.code) ? error.code : 1) : 0;
+      const detail = error?.killed
+        ? 'Local check timed out.'
+        : error?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
+          ? 'Local check exceeded its output limit.'
+          : null;
+      resolvePromise({ code, stdout, stderr: detail ? `${stderr}\n${detail}`.trim() : stderr });
     });
   });
 }
@@ -214,7 +210,7 @@ function executeShellCommand(repoDir, command) {
  * @param {{ dryRun?: boolean }} [options]
  */
 export async function runCi(repoDir, options = {}) {
-  const { dryRun = false } = options;
+  const { dryRun = true } = options;
   const absDir = resolve(repoDir);
   const commands = discoverCiCommands(absDir);
 
@@ -229,13 +225,15 @@ export async function runCi(repoDir, options = {}) {
     };
   }
 
-  if (commands.length === 0) {
+  const runnableCommands = commands.filter(({ source }) => !source.startsWith('.github/workflows/'));
+  if (runnableCommands.length === 0) {
     return {
-      ok: true,
-      exitCode: 0,
+      ok: false,
+      exitCode: 1,
+      status: 'not_run',
       dryRun: false,
       repoDir: absDir,
-      commands: [],
+      commands,
       results: [],
     };
   }
@@ -243,7 +241,7 @@ export async function runCi(repoDir, options = {}) {
   const results = [];
   let allPassed = true;
 
-  for (const item of commands) {
+  for (const item of runnableCommands) {
     const start = Date.now();
     const res = await executeShellCommand(absDir, item.command);
     const durationMs = Date.now() - start;
