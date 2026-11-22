@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import { createTempGitRepo, gitSync, writeRepoFile } from './helpers.js';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const PROJECT_ROOT = resolve(__dirname, '..');
+const BIN_PATH = join(PROJECT_ROOT, 'bin', 'prguard.js');
+
+/**
+ * Run prguard CLI via node.
+ * @param {string[]} args
+ * @returns {{ code: number, stdout: string, stderr: string }}
+ */
+function runCli(args) {
+  try {
+    const stdout = execFileSync(process.execPath, [BIN_PATH, ...args], {
+      encoding: 'utf8',
+      windowsHide: true,
+    });
+    return { code: 0, stdout, stderr: '' };
+  } catch (err) {
+    return {
+      code: typeof err.status === 'number' ? err.status : 1,
+      stdout: String(err.stdout || ''),
+      stderr: String(err.stderr || ''),
+    };
+  }
+}
+
+test('CLI --help and --version', () => {
+  const help = runCli(['--help']);
+  assert.equal(help.code, 0);
+  assert.match(help.stdout, /prguard check/);
+  assert.match(help.stdout, /prguard run-ci/);
+
+  const version = runCli(['--version']);
+  assert.equal(version.code, 0);
+  assert.equal(version.stdout.trim(), '0.1.0');
+});
+
+test('CLI check --json returns exit 0 on clean repo and exit 2 on path leak', () => {
+  const repo = createTempGitRepo('main');
+  try {
+    gitSync(repo.dir, ['checkout', '-b', 'feat/cli']);
+    writeRepoFile(repo.dir, 'ok.js', 'export const ok = 1;\n');
+    gitSync(repo.dir, ['add', '.']);
+    gitSync(repo.dir, ['commit', '-m', 'Clean']);
+
+    const cleanRes = runCli(['check', repo.dir, '--json']);
+    assert.equal(cleanRes.code, 0);
+    const cleanJson = JSON.parse(cleanRes.stdout);
+    assert.equal(cleanJson.ok, true);
+
+    const leak = ['D:', 'Codex', 'leak'].join('\\');
+    writeRepoFile(repo.dir, 'bad.js', `const p = "${leak.replace(/\\/g, '\\\\')}";\n`);
+    gitSync(repo.dir, ['add', 'bad.js']);
+    const failRes = runCli(['check', repo.dir, '--json']);
+    assert.equal(failRes.code, 2);
+    const failJson = JSON.parse(failRes.stdout);
+    assert.equal(failJson.ok, false);
+    assert.equal(failJson.failures.pathLeaks.length, 1);
+  } finally {
+    repo.cleanup();
+  }
+});
+
+test('CLI run-ci --dry-run --json outputs discovered commands', () => {
+  const res = runCli(['run-ci', PROJECT_ROOT, '--dry-run', '--json']);
+  assert.equal(res.code, 0);
+  const data = JSON.parse(res.stdout);
+  assert.equal(data.ok, true);
+  assert.equal(data.dryRun, true);
+  assert.ok(data.commands.some((c) => c.command === 'npm test'));
+});
+
+test('Repository contains zero em dashes (U+2014)', () => {
+  function walk(dir) {
+    for (const entry of readdirSync(dir)) {
+      if (entry === '.git' || entry === 'node_modules') continue;
+      const full = join(dir, entry);
+      if (statSync(full).isDirectory()) {
+        walk(full);
+      } else {
+        const text = readFileSync(full, 'utf8');
+        assert.equal(text.includes('\u2014'), false, `Found U+2014 in ${full}`);
+      }
+    }
+  }
+  walk(PROJECT_ROOT);
+});
