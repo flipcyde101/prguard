@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { PrguardError } from '../src/errors.js';
-import { runCheck } from '../src/check.js';
+import { leakPatternsFromEnv, runCheck } from '../src/check.js';
 import { runCi } from '../src/run-ci.js';
 import { formatCheckResult, formatRunCiResult } from '../src/format.js';
 
@@ -22,7 +22,12 @@ Usage:
 Options for check:
   --base <ref>         Base ref to diff against (default: upstream/main, origin/main, main, master)
   --allow-lockfile     Allow lockfile changes without a manifest change
+  --leak-pattern <re>  Extra path-leak regular expression (repeatable; case-insensitive)
+  --allow-leak <re>    Skip path-leak checks on added lines matching this expression (repeatable)
   --json               Output structured JSON
+
+  PRGUARD_LEAK_PATTERNS, if set, is a JSON array of extra leak patterns, for example
+  ["D:[\\\\/]Work\\\\b"]. Built-in patterns: C:\\Users\\, /Users/, /home/.
 
 Options for run-ci:
   --dry-run            Print discovered commands (default)
@@ -46,6 +51,8 @@ async function main() {
         version: { type: 'boolean', short: 'v', default: false },
         base: { type: 'string' },
         'allow-lockfile': { type: 'boolean', default: false },
+        'leak-pattern': { type: 'string', multiple: true, default: [] },
+        'allow-leak': { type: 'string', multiple: true, default: [] },
         'dry-run': { type: 'boolean', default: false },
         execute: { type: 'boolean', default: false },
         json: { type: 'boolean', default: false },
@@ -82,6 +89,8 @@ async function main() {
       const result = await runCheck(repoDir, {
         base: values.base,
         allowLockfile: values['allow-lockfile'],
+        leakPatterns: [...leakPatternsFromEnv(), ...values['leak-pattern']],
+        allowLeaks: values['allow-leak'],
       });
       if (values.json) {
         process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);

@@ -9,6 +9,7 @@ import {
   getUntrackedFiles,
   resolveBaseRef,
 } from './git.js';
+import { PrguardError } from './errors.js';
 
 const LOCKFILE_MANIFESTS = {
   'package-lock.json': ['package.json'],
@@ -18,12 +19,63 @@ const LOCKFILE_MANIFESTS = {
   'Cargo.lock': ['Cargo.toml'],
 };
 
-const PATH_LEAK_PATTERNS = [
-  { label: 'D:\\Codex', regex: /D:(?:\\{1,2}|\/)Codex\b/i },
+export const BUILTIN_PATH_LEAK_PATTERNS = [
   { label: 'C:\\Users\\', regex: /C:(?:\\{1,2}|\/)Users(?:\\{1,2}|\/)/i },
   { label: '/Users/', regex: /\/Users\// },
   { label: '/home/', regex: /\/home\// },
 ];
+
+const MAX_CUSTOM_PATTERNS = 32;
+const MAX_PATTERN_LENGTH = 200;
+
+function compileUserRegex(source, kind) {
+  if (typeof source !== 'string' || source.length === 0 || source.length > MAX_PATTERN_LENGTH) {
+    throw new PrguardError(`Each ${kind} must be a non-empty regular expression of at most ${MAX_PATTERN_LENGTH} characters.`, 1);
+  }
+  try {
+    return new RegExp(source, 'i');
+  } catch (err) {
+    throw new PrguardError(`Invalid ${kind} ${JSON.stringify(source)}: ${err.message}`, 1);
+  }
+}
+
+/**
+ * Read extra leak patterns from PRGUARD_LEAK_PATTERNS (a JSON array of regular expression strings).
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {string[]}
+ */
+export function leakPatternsFromEnv(env = process.env) {
+  const raw = env.PRGUARD_LEAK_PATTERNS;
+  if (raw === undefined || raw.trim() === '') return [];
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new PrguardError('PRGUARD_LEAK_PATTERNS must be a JSON array of regular expression strings.', 1);
+  }
+  if (!Array.isArray(parsed) || !parsed.every((p) => typeof p === 'string')) {
+    throw new PrguardError('PRGUARD_LEAK_PATTERNS must be a JSON array of regular expression strings.', 1);
+  }
+  return parsed;
+}
+
+/**
+ * Build the path-leak matcher list: built-in patterns plus caller-supplied ones.
+ * Added lines that match any allow pattern are not reported as leaks.
+ * @param {{ leakPatterns?: string[], allowLeaks?: string[] }} [options]
+ */
+export function buildLeakRules({ leakPatterns = [], allowLeaks = [] } = {}) {
+  if (leakPatterns.length + allowLeaks.length > MAX_CUSTOM_PATTERNS) {
+    throw new PrguardError(`Use at most ${MAX_CUSTOM_PATTERNS} custom leak and allow patterns in total.`, 1);
+  }
+  return {
+    patterns: [
+      ...BUILTIN_PATH_LEAK_PATTERNS,
+      ...leakPatterns.map((source) => ({ label: source, regex: compileUserRegex(source, 'leak pattern') })),
+    ],
+    allows: allowLeaks.map((source) => compileUserRegex(source, 'allow pattern')),
+  };
+}
 
 const SCRATCH_EXT_REGEX = /\.(tmp|bak)$/i;
 
@@ -129,6 +181,7 @@ async function baseUsesLf(repoDir, mergeBase, filePath) {
  */
 export async function runCheck(repoDir, options = {}) {
   const { base: explicitBase, allowLockfile = false } = options;
+  const leakRules = buildLeakRules(options);
   const rootDir = await ensureGitRepo(repoDir);
   const baseRef = await resolveBaseRef(rootDir, explicitBase);
   const mergeBase = await getMergeBase(rootDir, baseRef);
@@ -162,8 +215,9 @@ export async function runCheck(repoDir, options = {}) {
     }
 
     for (const added of entry.addedLines) {
-      for (const { label, regex } of PATH_LEAK_PATTERNS) {
-        if (regex.test(added.text)) {
+      const allowed = leakRules.allows.some((allow) => allow.test(added.text));
+      for (const { label, regex } of leakRules.patterns) {
+        if (!allowed && regex.test(added.text)) {
           pathLeaks.push({
             file: entry.file,
             line: added.line,
