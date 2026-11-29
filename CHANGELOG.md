@@ -1,0 +1,25 @@
+# Changelog
+
+All notable changes to prguard are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Changed
+- README leads with the problem and a quick start with recorded output.
+- Install instructions now point at GitHub. The earlier `npm install -g @drod915/prguard` line described a package that has not been published.
+- `package.json` now declares `repository`, `homepage`, `bugs` and a `files` list.
+
+### Added
+- This changelog and a launch post draft (`docs/launch-draft.md`).
+
+## [0.1.0] - 2026-11-22
+
+Initial version on `main`. Not yet tagged, released on GitHub or published to npm.
+
+### Added
+- `prguard check`: inspects the diff against the merge base for CRLF drift, machine-local path leaks and lockfile changes without a manifest change (failures), and for leftover `.tmp` / `.bak` files and `console.log(` (warnings), with a diff scope summary.
+- Base ref auto-detection (`upstream/main`, `origin/main`, `main`, `master`) and `--base` to override.
+- `prguard run-ci`: previews the verification commands a project defines (`package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod`, GitHub workflows); `--execute` runs the manifest checks in a trusted checkout.
+- `--json` output and stable exit codes (0 clean, 1 usage or git error, 2 hard failure).
+
+[Unreleased]: https://github.com/flipcyde101/prguard/commits/main

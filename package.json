@@ -2,10 +2,26 @@
   "name": "@drod915/prguard",
   "version": "0.1.0",
   "description": "Pre-PR hygiene checker and local CI command runner",
+  "license": "MIT",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/flipcyde101/prguard.git"
+  },
+  "homepage": "https://github.com/flipcyde101/prguard#readme",
+  "bugs": {
+    "url": "https://github.com/flipcyde101/prguard/issues"
+  },
   "bin": {
     "prguard": "./bin/prguard.js"
   },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
   "publishConfig": {
     "access": "public"
   },
@@ -25,6 +41,5 @@
     "lint",
     "hygiene",
     "cli"
-  ],
-  "license": "MIT"
+  ]
 }
