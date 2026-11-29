@@ -32,6 +32,28 @@ function runCli(args) {
   }
 }
 
+/**
+ * Run prguard CLI with extra environment variables.
+ * @param {string[]} args
+ * @param {Record<string, string>} env
+ */
+function runCliWithEnv(args, env) {
+  try {
+    const stdout = execFileSync(process.execPath, [BIN_PATH, ...args], {
+      encoding: 'utf8',
+      windowsHide: true,
+      env: { ...process.env, ...env },
+    });
+    return { code: 0, stdout, stderr: '' };
+  } catch (err) {
+    return {
+      code: typeof err.status === 'number' ? err.status : 1,
+      stdout: String(err.stdout || ''),
+      stderr: String(err.stderr || ''),
+    };
+  }
+}
+
 test('CLI --help and --version', () => {
   const help = runCli(['--help']);
   assert.equal(help.code, 0);
@@ -59,7 +81,24 @@ test('CLI check --json returns exit 0 on clean repo and exit 2 on path leak', ()
     const leak = ['D:', 'Codex', 'leak'].join('\\');
     writeRepoFile(repo.dir, 'bad.js', `const p = "${leak.replace(/\\/g, '\\\\')}";\n`);
     gitSync(repo.dir, ['add', 'bad.js']);
-    const failRes = runCli(['check', repo.dir, '--json']);
+    const builtinRes = runCli(['check', repo.dir, '--json']);
+    assert.equal(builtinRes.code, 0, 'a D: path is not a built-in leak pattern');
+
+    const envRes = runCliWithEnv(['check', repo.dir, '--json'], {
+      PRGUARD_LEAK_PATTERNS: JSON.stringify([String.raw`D:(?:\\{1,2}|/)Codex\b`]),
+    });
+    assert.equal(envRes.code, 2);
+    assert.equal(JSON.parse(envRes.stdout).failures.pathLeaks.length, 1);
+
+    const badEnv = runCliWithEnv(['check', repo.dir, '--json'], { PRGUARD_LEAK_PATTERNS: 'not json' });
+    assert.equal(badEnv.code, 1);
+    assert.match(JSON.parse(badEnv.stdout).error, /PRGUARD_LEAK_PATTERNS must be a JSON array/);
+
+    const badRegex = runCli(['check', repo.dir, '--json', '--leak-pattern', '(']);
+    assert.equal(badRegex.code, 1);
+    assert.match(JSON.parse(badRegex.stdout).error, /Invalid leak pattern/);
+
+    const failRes = runCli(['check', repo.dir, '--json', '--leak-pattern', String.raw`D:(?:\\{1,2}|/)Codex\b`]);
     assert.equal(failRes.code, 2);
     const failJson = JSON.parse(failRes.stdout);
     assert.equal(failJson.ok, false);

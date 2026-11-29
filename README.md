@@ -71,7 +71,7 @@ There is nothing to build and there are no dependencies to download.
 Inspects the tracked working tree against its merge base for common PR hygiene issues. Run it from a clean checkout to check exactly what a push will send. Stage new files before checking an in-progress checkout.
 
 1. **CRLF drift**: Introduced `\r\n` in added/modified lines where the base file or repo uses LF.
-2. **Machine-local path leaks**: Hardcoded `D:\Codex`, `C:\Users\`, `/Users/`, or `/home/` in added lines.
+2. **Machine-local path leaks**: Hardcoded `C:\Users\`, `/Users/`, or `/home/` in added lines, plus any patterns you add (see below).
 3. **Unintended lockfile churn**: `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `Cargo.lock`, or `bun.lock` modified without a corresponding manifest change (`package.json` or `Cargo.toml`).
 4. **Leftover scratch/debug artifacts**: `.tmp` / `.bak` files or `console.log(` in added lines (reported as warnings).
 5. **Diff scope summary**: Files changed, insertions, and deletions.
@@ -79,6 +79,9 @@ Inspects the tracked working tree against its merge base for common PR hygiene i
 Options:
 - `--base <ref>`: Base git ref to diff against (auto-detects `upstream/main`, `origin/main`, `main`, or `master` if omitted).
 - `--allow-lockfile`: Allow lockfile changes without a manifest change.
+- `--leak-pattern <regex>`: Also treat added lines matching this case-insensitive regular expression as a path leak. Repeatable. Use it for your own machine's folders, for example `--leak-pattern 'D:(\\{1,2}|/)Work\b'` to catch `D:\Work`, `D:\\Work` and `D:/Work`.
+- `--allow-leak <regex>`: Do not report a path leak on added lines matching this expression, for example documentation that quotes an example path. Repeatable.
+- `PRGUARD_LEAK_PATTERNS`: A JSON array of extra leak patterns, applied to every run. Combined with `--leak-pattern`.
 - `--json`: Output structured JSON.
 
 Exit codes:

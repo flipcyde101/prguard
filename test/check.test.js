@@ -140,10 +140,23 @@ test('runCheck detects machine-local path leaks in committed and unstaged change
     // Also add an unstaged leak
     writeRepoFile(repo.dir, 'README.md', `# Test Repo\nPath: ${linuxHomeLeak}\n`);
 
-    const result = await runCheck(repo.dir);
+    const result = await runCheck(repo.dir, { leakPatterns: [String.raw`D:(?:\\{1,2}|/)Codex\b`] });
     assert.equal(result.ok, false);
     assert.equal(result.exitCode, 2);
     assert.equal(result.failures.pathLeaks.length, 5);
+
+    // Without the custom pattern only the three built-in patterns match.
+    const builtinOnly = await runCheck(repo.dir);
+    assert.equal(builtinOnly.failures.pathLeaks.length, 3);
+    assert.deepEqual(
+      builtinOnly.failures.pathLeaks.map((leak) => leak.pattern).sort(),
+      ['/Users/', '/home/', 'C:\\Users\\'].sort(),
+    );
+
+    // An allow pattern suppresses matching lines only.
+    const allowed = await runCheck(repo.dir, { allowLeaks: ['/home/bob/'] });
+    assert.equal(allowed.failures.pathLeaks.length, 2);
+    assert.ok(allowed.failures.pathLeaks.every((leak) => leak.pattern !== '/home/'));
   } finally {
     repo.cleanup();
   }

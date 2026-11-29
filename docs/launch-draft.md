@@ -32,4 +32,4 @@ Respecting a maintainer's time starts before the pull request is opened. prguard
 ## Before posting
 
 - Tag a release and decide on npm publishing so install is one line.
-- Consider making the path-leak patterns configurable; one built-in pattern is specific to the author's machine.
+
